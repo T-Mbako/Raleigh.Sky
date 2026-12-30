@@ -14,6 +14,15 @@ canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated;touch-ac
 <body>
 <canvas id="c"></canvas>
 <script>
+// Shows any failure on screen instead of leaving it black.
+window.onerror = function (msg, src, line) {
+  var d = document.createElement("div");
+  d.style.cssText = "position:fixed;left:0;right:0;bottom:0;padding:8px;background:#800;color:#fff;font:14px sans-serif";
+  d.textContent = "Error: " + msg + " (line " + line + ") - " + navigator.userAgent;
+  document.body.appendChild(d);
+};
+</script>
+<script>
 "use strict";
 const LAT = 35.7796, LON = -78.6382, TZ = "America/New_York";
 const API = "https://api.open-meteo.com/v1/forecast?latitude=" + LAT + "&longitude=" + LON +
@@ -301,7 +310,7 @@ function frame(ms) {
   maybeFetch();
 
   let now = new Date();
-  const parts = () => Object.fromEntries(partFmt.formatToParts(now).map(p => [p.type, +p.value]));
+  const parts = () => partFmt.formatToParts(now).reduce((o, p) => { o[p.type] = +p.value; return o; }, {});
   if (demoHour !== null) {
     const p = parts();
     now = new Date(now.getTime() + (demoHour - (p.hour % 24) - p.minute / 60) * 3600000);
@@ -312,7 +321,8 @@ function frame(ms) {
   const fresh = wx && Date.now() - wx.at < 3 * 3600000;
   const code = demoCode !== null ? demoCode : fresh ? wx.code : 0;
   const w = traits(code);
-  let cloud = demoCode !== null ? ({ 0: 0, 1: 20, 2: 50 })[code] ?? 100 : fresh ? wx.cloud : 0;
+  const demoCloud = [0, 20, 50][code];
+  let cloud = demoCode !== null ? (demoCloud === undefined ? 100 : demoCloud) : fresh ? wx.cloud : 0;
   if (w.rain || w.snow) cloud = Math.max(cloud, 75);
   const wind = fresh ? wx.wind : 5, dir = fresh ? wx.dir : 270;
 
@@ -444,7 +454,9 @@ async function keepAwake() { try { lock = await navigator.wakeLock.request("scre
 addEventListener("visibilitychange", () => { if (!document.hidden) { keepAwake(); maybeFetch(); } });
 keepAwake();
 cv.addEventListener("click", () => {
-  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+  const el = document.documentElement, full = document.fullscreenElement || document.webkitFullscreenElement;
+  const go = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!full && go) { const p = go.call(el); if (p) p.catch(() => {}); }
   keepAwake();
 });
 addEventListener("keydown", e => {
